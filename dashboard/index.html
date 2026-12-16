@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paybill Pulse: live M-Pesa payments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#edf2ee;--sheet:#fbfcfa;--ink:#17241f;--muted:#56665f;--rule:#c5d2ca;--green:#1e7a50;--red:#b8322b;--amber:#a86d06;--blue:#2457c5;
+--font:"Archivo","Segoe UI",system-ui,sans-serif;--slip:"Courier Prime","Courier New",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);line-height:1.45;font-variant-numeric:tabular-nums}
+.wrap{width:min(1180px,100% - 2.5rem);margin-inline:auto}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;padding:2.5rem 0 1.25rem}
+h1{margin:0;font-size:clamp(2.3rem,6vw,3.8rem);font-weight:850;font-variation-settings:"wdth" 125;line-height:.95;letter-spacing:-.02em;padding-bottom:.5rem;border-bottom:3px double var(--ink)}
+.lede{margin:.8rem 0 0;color:var(--muted);max-width:34rem}
+.live{display:flex;align-items:center;gap:.5rem;font-size:.9rem;color:var(--muted)}
+.dot{width:.7rem;height:.7rem;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(30,122,80,.6);animation:pulse 1.8s infinite}
+.live.is-down .dot{background:var(--red);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(30,122,80,.55)}70%{box-shadow:0 0 0 .7rem rgba(30,122,80,0)}100%{box-shadow:0 0 0 0 rgba(30,122,80,0)}}
+.ledger{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
+.cell{padding:.9rem 1rem 1rem;border-left:1px solid var(--rule);display:flex;flex-direction:column}
+.cell:first-child{border-left:0;padding-left:0}
+.label{font-size:.88rem;color:var(--muted)}
+.value{font-size:clamp(1.4rem,3vw,2rem);font-weight:800;font-variation-settings:"wdth" 110;line-height:1.15}
+.note{font-size:.84rem;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:2rem;margin-top:2rem;align-items:start}
+h2{font-size:1.15rem;font-variation-settings:"wdth" 112;margin:0 0 .6rem}
+.panel{background:var(--sheet);border:1px solid var(--rule);border-radius:6px}
+.feed{list-style:none;margin:0;padding:0;max-height:34rem;overflow:auto}
+.feed li{display:grid;grid-template-columns:4.2rem 1fr auto;gap:.2rem .9rem;align-items:center;padding:.7rem 1rem;border-bottom:1px solid var(--rule)}
+.feed li:last-child{border-bottom:0}
+.feed .time{color:var(--muted);font-size:.85rem;grid-row:span 2}
+.feed .who{font-weight:650}
+.feed .meta{grid-column:2;font-size:.85rem;color:var(--muted)}
+.feed .amt{text-align:right;font-weight:750;grid-row:span 2;display:flex;flex-direction:column;align-items:flex-end;gap:.3rem}
+.feed li.is-new{animation:arrive 2.4s ease-out}
+@keyframes arrive{0%{background:#d5ead9}100%{background:transparent}}
+.slip{font-family:var(--slip);letter-spacing:.02em}
+.empty{padding:1.5rem 1rem;color:var(--muted)}
+.stamp{display:inline-block;padding:.08rem .45rem .04rem;border:2.5px solid currentColor;border-radius:4px;font-weight:850;font-variation-settings:"wdth" 75;font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;transform:rotate(-4deg);opacity:.9;white-space:nowrap}
+.s-paid{color:var(--green)}.s-short{color:var(--amber)}.s-over{color:var(--blue)}.s-owed,.s-none,.s-rejected{color:var(--red)}
+.s-rejected{transform:rotate(3deg)}
+.board{list-style:none;margin:0;padding:0}
+.board li{padding:.65rem 1rem;border-bottom:1px solid var(--rule)}
+.board li:last-child{border-bottom:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.inv{font-weight:700}
+.cust{color:var(--muted);font-size:.88rem}
+.bar{height:.4rem;background:#dde6e0;border-radius:3px;margin-top:.45rem;overflow:hidden}
+.bar span{display:block;height:100%;background:var(--green);transition:width .6s ease}
+.bar span.short{background:var(--amber)}.bar span.over{background:var(--blue)}
+.nums{font-size:.82rem;color:var(--muted);margin-top:.25rem}
+.sim{margin-top:2rem;padding:1.25rem}
+.sim h2{margin-bottom:.25rem}
+.sim p.help{margin:0 0 1rem;color:var(--muted);font-size:.92rem}
+.form{display:grid;grid-template-columns:1.4fr 1fr 1.2fr auto;gap:.75rem;align-items:end}
+label span{display:block;font-size:.85rem;color:var(--muted);margin-bottom:.25rem}
+select,input{width:100%;font:inherit;padding:.55rem .65rem;border:1px solid var(--rule);border-radius:6px;background:#fff;color:var(--ink)}
+.btn{font:inherit;font-weight:650;padding:.6rem 1rem;border:2px solid var(--ink);border-radius:6px;background:var(--ink);color:var(--paper);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--green);border-color:var(--green)}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.ghost:hover{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.5;cursor:wait}
+.more{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.9rem}
+.result{margin-top:.9rem;font-size:.92rem;min-height:1.4rem}
+.result.ok{color:var(--green)}.result.bad{color:var(--red)}
+footer{margin:3rem auto 2rem;padding-top:1.25rem;border-top:1px solid var(--rule);color:var(--muted);font-size:.85rem}
+@media (max-width:900px){.grid{grid-template-columns:1fr}.form{grid-template-columns:1fr 1fr}.ledger{grid-template-columns:1fr 1fr}.cell:nth-child(3){border-left:0;padding-left:0;border-top:1px solid var(--rule)}.cell:nth-child(4){border-top:1px solid var(--rule)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Paybill Pulse</h1>
+      <p class="lede">M-Pesa paybill payments, checked and recorded the moment they arrive. Wrong account numbers are turned away before the money moves.</p>
+    </div>
+    <div class="live" id="live"><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting…</span></div>
+  </header>
+
+  <section class="ledger" aria-label="Totals">
+    <div class="cell"><span class="label">Received</span><span class="value" id="t-received">–</span><span class="note" id="t-payments"></span></div>
+    <div class="cell"><span class="label">Turned away at validation</span><span class="value" style="color:var(--red)" id="t-rejected">–</span><span class="note">wrong or fully paid account numbers</span></div>
+    <div class="cell"><span class="label">Invoices paid in full</span><span class="value" style="color:var(--green)" id="t-paid">–</span><span class="note" id="t-paid-note"></span></div>
+    <div class="cell"><span class="label">Still owed</span><span class="value" id="t-owed">–</span><span class="note" id="t-owed-note"></span></div>
+  </section>
+
+  <div class="grid">
+    <section aria-labelledby="feed-title">
+      <h2 id="feed-title">Payments as they arrive</h2>
+      <div class="panel"><ul class="feed" id="feed" aria-live="polite"><li class="empty">No payments yet. Send a test payment below.</li></ul></div>
+    </section>
+    <section aria-labelledby="board-title">
+      <h2 id="board-title">Invoices</h2>
+      <div class="panel"><ul class="board" id="board"></ul></div>
+    </section>
+  </div>
+
+  <section class="panel sim" aria-labelledby="sim-title">
+    <h2 id="sim-title">Send a test M-Pesa payment</h2>
+    <p class="help">This goes through the mock Daraja service, which calls the same validation and confirmation webhooks Safaricom would.</p>
+    <form class="form" id="sim-form">
+      <label><span>Account number (invoice)</span><select id="sim-invoice"></select></label>
+      <label><span>Amount (KES)</span><input id="sim-amount" type="number" min="1" step="1" required></label>
+      <label><span>Payer name</span><input id="sim-name" type="text" required></label>
+      <button class="btn" type="submit" id="sim-send">Send payment</button>
+    </form>
+    <div class="more">
+      <button class="btn ghost" type="button" id="sim-wrong">Pay with a wrong account number</button>
+      <button class="btn ghost" type="button" id="sim-replay" disabled>Resend the last payment (Daraja retry)</button>
+      <button class="btn ghost" type="button" id="sim-burst">Send 5 random payments</button>
+    </div>
+    <p class="result" id="sim-result" role="status"></p>
+  </section>
+
+  <footer>Built by Patience Nkatha with n8n and PostgreSQL. Uses a mock of Safaricom's Daraja API and made-up customers. Not affiliated with Safaricom.</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var MOCK = window.MOCK_DARAJA_URL || (location.protocol + "//" + location.hostname + ":8090");
+  var DATA_URL = "/webhook/pulse/data";
+  var money = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 });
+  var kes = function (n) { return "KES " + money.format(Math.round(Number(n))); };
+  var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var $ = function (id) { return document.getElementById(id); };
+  var seen = null, lastTransId = null, invoices = [], lastOk = 0;
+
+  function status(inv) {
+    var paid = Number(inv.paid), amt = Number(inv.amount);
+    if (paid <= 0) return ["Owed", "s-owed", ""];
+    if (paid < amt) return ["Short", "s-short", "short"];
+    if (paid > amt) return ["Over", "s-over", "over"];
+    return ["Paid", "s-paid", ""];
+  }
+  function stamp(s) { return '<span class="stamp ' + s[1] + '">' + esc(s[0]) + "</span>"; }
+  function time(iso) { return new Date(iso).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Nairobi" }); }
+  function title(name) { return String(name || "").toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+
+  function render(d) {
+    invoices = d.invoices;
+    var byNo = {}; invoices.forEach(function (i) { byNo[i.invoice_no] = i; });
+    var paidCount = invoices.filter(function (i) { return Number(i.paid) >= Number(i.amount); }).length;
+    var owed = invoices.reduce(function (s, i) { return s + Math.max(0, Number(i.amount) - Number(i.paid)); }, 0);
+    var open = invoices.filter(function (i) { return Number(i.paid) < Number(i.amount); }).length;
+    $("t-received").textContent = kes(d.totals.received);
+    $("t-payments").textContent = d.totals.payments + (d.totals.payments === 1 ? " payment" : " payments") +
+      (Number(d.totals.unmatched) ? ", " + kes(d.totals.unmatched) + " unmatched" : "");
+    $("t-rejected").textContent = d.rejected;
+    $("t-paid").textContent = paidCount + " of " + invoices.length;
+    $("t-paid-note").textContent = "invoices";
+    $("t-owed").textContent = kes(owed);
+    $("t-owed-note").textContent = open + " open " + (open === 1 ? "invoice" : "invoices");
+
+    var fresh = {};
+    if (seen) d.feed.forEach(function (f) { if (!seen[f.kind + f.trans_id]) fresh[f.kind + f.trans_id] = true; });
+    seen = {}; d.feed.forEach(function (f) { seen[f.kind + f.trans_id] = true; });
+
+    $("feed").innerHTML = d.feed.length ? d.feed.map(function (f) {
+      var s, meta;
+      if (f.kind === "rejected") {
+        s = ["Rejected", "s-rejected"];
+        meta = (f.outcome === "already_paid" ? "Already paid: " : "Unknown account: ") + '<span class="slip">' + esc(f.bill_ref || "blank") + "</span>";
+      } else if (!f.invoice_no) {
+        s = ["No invoice", "s-none"];
+        meta = 'Typed <span class="slip">' + esc(f.bill_ref || "blank") + "</span>";
+      } else {
+        s = status({ paid: f.paid_after, amount: f.invoice_amount });
+        meta = '<span class="slip">' + esc(f.trans_id) + "</span> to " + esc(f.invoice_no);
+      }
+      return '<li class="' + (fresh[f.kind + f.trans_id] ? "is-new" : "") + '"><span class="time">' + esc(time(f.at)) + "</span>" +
+        '<span class="who">' + esc(title(f.payer_name)) + "</span>" +
+        '<span class="amt">' + kes(f.amount) + stamp(s) + "</span>" +
+        '<span class="meta">' + meta + "</span></li>";
+    }).join("") : '<li class="empty">No payments yet. Send a test payment below.</li>';
+
+    $("board").innerHTML = invoices.map(function (i) {
+      var s = status(i), pct = Math.min(100, Number(i.paid) / Number(i.amount) * 100);
+      return "<li><div class=\"row\"><span><span class=\"inv\">" + esc(i.invoice_no) + "</span> <span class=\"cust\">" + esc(i.customer) + "</span></span>" + stamp(s) + "</div>" +
+        '<div class="bar"><span class="' + s[2] + '" style="width:' + pct.toFixed(1) + '%"></span></div>' +
+        '<div class="nums">' + money.format(Number(i.paid)) + " of " + money.format(Number(i.amount)) + "</div></li>";
+    }).join("");
+
+    var sel = $("sim-invoice"), current = sel.value;
+    sel.innerHTML = invoices.map(function (i) {
+      return '<option value="' + esc(i.invoice_no) + '">' + esc(i.invoice_no + "  " + i.customer) + "</option>";
+    }).join("");
+    if (current) sel.value = current; else fillFromInvoice();
+  }
+
+  function fillFromInvoice() {
+    var inv = invoices.filter(function (i) { return i.invoice_no === $("sim-invoice").value; })[0];
+    if (!inv) return;
+    $("sim-amount").value = Math.max(1, Number(inv.amount) - Number(inv.paid)) || Number(inv.amount);
+    $("sim-name").value = inv.customer;
+  }
+
+  function poll() {
+    fetch(DATA_URL, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { render(d); lastOk = Date.now(); $("live").classList.remove("is-down"); $("live-text").textContent = "Live, updated just now"; })
+      .catch(function () { $("live").classList.add("is-down"); $("live-text").textContent = "Can't reach n8n. Retrying…"; });
+  }
+
+  function say(text, ok) { var el = $("sim-result"); el.textContent = text; el.className = "result " + (ok ? "ok" : "bad"); }
+
+  function send(account, amount, name) {
+    return fetch(MOCK + "/simulate", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account: account, amount: amount, name: name, phone: "2547" + Math.floor(10000000 + Math.random() * 89999999) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res.accepted) { lastTransId = res.transId; $("sim-replay").disabled = false; say("Accepted and recorded: " + res.transId + " (" + kes(amount) + " to " + account + ").", true); }
+        else say("Turned away at validation: no open invoice called \"" + account + "\". The customer's money did not move.", false);
+        poll(); return res;
+      })
+      .catch(function () { say("Could not reach the mock Daraja service at " + MOCK + ".", false); });
+  }
+
+  $("sim-invoice").addEventListener("change", fillFromInvoice);
+  $("sim-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var b = $("sim-send"); b.disabled = true;
+    send($("sim-invoice").value, Number($("sim-amount").value), $("sim-name").value).then(function () { b.disabled = false; });
+  });
+  $("sim-wrong").addEventListener("click", function () {
+    var refs = ["RENT DEC", "INV 9999", "SCHOOL FEES", "MY ACCOUNT"];
+    send(refs[Math.floor(Math.random() * refs.length)], 1000 + Math.floor(Math.random() * 4) * 500, "Tom Wekesa");
+  });
+  $("sim-replay").addEventListener("click", function () {
+    if (!lastTransId) return;
+    fetch(MOCK + "/replay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transId: lastTransId }) })
+      .then(function (r) { return r.json(); })
+      .then(function () { say("Daraja sent " + lastTransId + " again. It was recognised and not counted twice.", true); poll(); });
+  });
+  $("sim-burst").addEventListener("click", function () {
+    var open = invoices.filter(function (i) { return Number(i.paid) < Number(i.amount); });
+    var chain = Promise.resolve();
+    for (var n = 0; n < 5; n++) (function (k) {
+      chain = chain.then(function () {
+        if (k === 2 || !open.length) return send("INV 99" + (10 + k), 800, "Paul Odhiambo");
+        var inv = open[Math.floor(Math.random() * open.length)];
+        var left = Number(inv.amount) - Number(inv.paid);
+        var amt = [left, Math.round(left / 2), left + 500][Math.floor(Math.random() * 3)];
+        var ref = [inv.invoice_no, inv.invoice_no.replace("-", ""), inv.invoice_no.toLowerCase().replace("-", " ")][k % 3];
+        return send(ref, Math.max(100, amt), inv.customer);
+      }).then(function () { return new Promise(function (r) { setTimeout(r, 700); }); });
+    })(n);
+  });
+
+  poll();
+  setInterval(poll, 2000);
+})();
+</script>
+</body>
+</html>

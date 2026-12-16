@@ -1,0 +1,82 @@
+name: paybill-pulse
+
+x-n8n-env: &n8n-env
+  GENERIC_TIMEZONE: Africa/Nairobi
+  TZ: Africa/Nairobi
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
+  N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # workflows read RECEIPT_FROM_EMAIL from env
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  WEBHOOK_URL: http://localhost:5678/
+  RECEIPT_FROM_EMAIL: ${RECEIPT_FROM_EMAIL}
+  # Used once by the setup container to build credentials
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB}
+  POSTGRES_USER: ${POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "5434:5432"   # psql -h localhost -p 5434 -U pulse pulse
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mock-daraja:
+    build: ./mock-daraja
+    restart: unless-stopped
+    environment:
+      SHORTCODE: ${MOCK_SHORTCODE:-600999}
+      VALIDATION_URL: http://n8n:5678/webhook/daraja/validation
+      CONFIRMATION_URL: http://n8n:5678/webhook/daraja/confirmation
+    ports:
+      - "8090:8090"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # inbox: http://localhost:8025
+
+  n8n-setup:
+    image: n8nio/n8n:${N8N_VERSION:-2.49.9}
+    entrypoint: ["/bin/sh", "/setup/import.sh"]
+    environment: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/setup:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:-2.49.9}
+    restart: unless-stopped
+    environment: *n8n-env
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      n8n-setup:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+volumes:
+  pgdata:
+  n8n_data:

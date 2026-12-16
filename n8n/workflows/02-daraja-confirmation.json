@@ -1,0 +1,233 @@
+{
+  "id": "pulseConfirm0001",
+  "name": "Pulse 2 – Daraja confirmation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "daraja/confirmation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4d134864-1c9d-4338-9f77-4908fd7a1bde",
+      "name": "Daraja confirms payment",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "cd46b88a-0843-46a3-9d0d-9ea29ea5058e"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ins AS (\n  INSERT INTO payments (trans_id, amount, bill_ref, msisdn, payer_name, invoice_no)\n  VALUES ($1, $2, $3, $4, $5,\n          (SELECT invoice_no FROM invoices WHERE norm_ref(invoice_no) = norm_ref($3)))\n  ON CONFLICT (trans_id) DO NOTHING          -- Daraja can resend: count each payment once\n  RETURNING trans_id, amount, invoice_no\n),\nupd AS (\n  UPDATE invoices i\n     SET paid = i.paid + ins.amount, updated_at = now()\n    FROM ins\n   WHERE i.invoice_no = ins.invoice_no\n  RETURNING i.invoice_no, i.customer, i.email, i.amount, i.paid\n)\nSELECT EXISTS (SELECT 1 FROM ins)   AS is_new,\n       (SELECT trans_id FROM ins)   AS trans_id,\n       (SELECT amount FROM ins)     AS payment_amount,\n       upd.invoice_no, upd.customer, upd.email,\n       upd.amount                   AS invoice_amount,\n       upd.paid,\n       upd.amount - upd.paid        AS balance,\n       CASE WHEN upd.invoice_no IS NULL THEN 'unmatched'\n            WHEN upd.paid = upd.amount THEN 'paid'\n            WHEN upd.paid > upd.amount THEN 'overpaid'\n            ELSE 'underpaid' END    AS status\n  FROM (SELECT 1) AS one\n  LEFT JOIN upd ON true;",
+        "options": {
+          "queryReplacement": "={{ [$json.body.TransID, $json.body.TransAmount, $json.body.BillRefNumber, $json.body.MSISDN, [$json.body.FirstName, $json.body.MiddleName, $json.body.LastName].filter(Boolean).join(' ')] }}"
+        }
+      },
+      "id": "ba57040f-4a61-4415-b8bb-97dbec65f5aa",
+      "name": "Record payment (once)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pulsePostgres001",
+          "name": "Paybill Pulse DB (Postgres)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "860f7739-e60a-4ff0-83e3-03ca8dd2a62c",
+              "leftValue": "={{ $json.is_new }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "0de715be-d4e2-4441-927c-af3c9f976193",
+              "leftValue": "={{ $json.invoice_no }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fe3023c2-6180-451f-a809-5065f21967a3",
+      "name": "New payment for an invoice?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Builds the customer's receipt email.\nconst r = $json;\nconst kes = (n) => 'KES ' + Number(n).toLocaleString('en-KE', { maximumFractionDigits: 2 });\nconst esc = (t) => String(t ?? '').replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nconst label = { paid: ['PAID IN FULL', '#1e7a50'], underpaid: ['PART PAYMENT', '#a86d06'], overpaid: ['OVERPAID', '#2457c5'] }[r.status] || ['RECEIVED', '#17241f'];\nconst balanceLine = Number(r.balance) > 0\n  ? `<p>Balance remaining: <b>${kes(r.balance)}</b></p>`\n  : Number(r.balance) < 0 ? `<p>You paid <b>${kes(-r.balance)}</b> more than the invoice. We will contact you about the extra.</p>` : '<p>Your invoice is now fully paid. Thank you.</p>';\nconst html = `\n<div style=\"font-family:Arial,sans-serif;color:#17241f;max-width:520px\">\n  <h2 style=\"margin:0 0 4px\">Payment received</h2>\n  <p style=\"margin:0 0 16px;color:#56665f\">Thank you, ${esc(r.customer)}.</p>\n  <p style=\"display:inline-block;border:3px solid ${label[1]};color:${label[1]};padding:4px 10px;font-weight:bold;letter-spacing:1px;transform:rotate(-3deg)\">${label[0]}</p>\n  <table cellpadding=\"6\" style=\"border-collapse:collapse;margin-top:12px\">\n    <tr><td style=\"color:#56665f\">Invoice</td><td><b>${esc(r.invoice_no)}</b></td></tr>\n    <tr><td style=\"color:#56665f\">M-Pesa receipt</td><td style=\"font-family:Courier New,monospace\">${esc(r.trans_id)}</td></tr>\n    <tr><td style=\"color:#56665f\">Amount paid</td><td><b>${kes(r.payment_amount)}</b></td></tr>\n    <tr><td style=\"color:#56665f\">Paid so far</td><td>${kes(r.paid)} of ${kes(r.invoice_amount)}</td></tr>\n  </table>\n  ${balanceLine}\n</div>`;\nreturn { json: { ...r, subject: `Payment received for ${r.invoice_no}: ${kes(r.payment_amount)}`, html } };"
+      },
+      "id": "4780c93e-a359-4fff-a8e6-8a2834f68401",
+      "name": "Build receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.RECEIPT_FROM_EMAIL }}",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "233f68d0-1b01-42e0-94e1-9c797f55dd86",
+      "name": "Email the customer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        200
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "pulseSmtp0000001",
+          "name": "Mailpit SMTP (demo)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ResultCode: 0, ResultDesc: \"Success\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3e80508-147e-47cc-b891-3240f5289ef4",
+      "name": "Tell Daraja: received",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Confirmation\nDaraja reports a **completed** payment.\n\n- Saved once per M-Pesa receipt (`ON CONFLICT DO NOTHING`), so a resent callback is never counted twice\n- The invoice balance is updated in the same SQL statement\n- New payments get an emailed receipt\n- Daraja always gets *Success*, so it stops retrying",
+        "width": 480,
+        "height": 260,
+        "color": 5
+      },
+      "id": "103d2c49-f80c-4e08-aede-9fe9df350a20",
+      "name": "Note 8f97",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Daraja confirms payment": {
+      "main": [
+        [
+          {
+            "node": "Record payment (once)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record payment (once)": {
+      "main": [
+        [
+          {
+            "node": "New payment for an invoice?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New payment for an invoice?": {
+      "main": [
+        [
+          {
+            "node": "Build receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell Daraja: received",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build receipt": {
+      "main": [
+        [
+          {
+            "node": "Email the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the customer": {
+      "main": [
+        [
+          {
+            "node": "Tell Daraja: received",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,178 @@
+{
+  "id": "pulseValidate001",
+  "name": "Pulse 1 – Daraja validation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "daraja/validation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "41a2a78c-7c09-41d0-8d31-bdaa830becbe",
+      "name": "Daraja calls validation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "4b2a538e-1575-443a-8792-c639b966192e"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH inv AS (\n  SELECT invoice_no, amount, paid FROM invoices WHERE norm_ref(invoice_no) = norm_ref($1)\n),\ndecision AS (\n  SELECT CASE\n           WHEN NOT EXISTS (SELECT 1 FROM inv) THEN 'unknown_account'\n           WHEN (SELECT paid >= amount FROM inv) THEN 'already_paid'\n           ELSE 'accepted'\n         END AS outcome,\n         (SELECT invoice_no FROM inv) AS invoice_no\n)\nINSERT INTO validations (trans_id, bill_ref, amount, msisdn, payer_name, outcome, invoice_no)\nSELECT $2, $1, $3, $4, $5, outcome, invoice_no FROM decision\nRETURNING outcome, invoice_no;",
+        "options": {
+          "queryReplacement": "={{ [$json.body.BillRefNumber, $json.body.TransID, $json.body.TransAmount, $json.body.MSISDN, [$json.body.FirstName, $json.body.MiddleName, $json.body.LastName].filter(Boolean).join(' ')] }}"
+        }
+      },
+      "id": "a06b09fd-0662-470d-81e3-21484f5b1aae",
+      "name": "Check account number",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pulsePostgres001",
+          "name": "Paybill Pulse DB (Postgres)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "70048870-ef29-4cdf-93f3-dbed837739c5",
+              "leftValue": "={{ $json.outcome }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "accepted"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2d63a4cf-ea2b-4772-ad04-a61ac1db0114",
+      "name": "Open invoice?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ResultCode: \"0\", ResultDesc: \"Accepted\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "bc070205-bf60-4b50-8423-5efa7ffa2990",
+      "name": "Accept payment",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ResultCode: \"C2B00012\", ResultDesc: \"Rejected\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "d6dd4169-6a2b-4da1-9548-5a87ebf2afd3",
+      "name": "Reject payment",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Validation\nDaraja asks **before** the customer's money moves: *is this account number OK?*\n\n- Matches an open invoice: **accept**\n- Unknown, or already paid in full: **reject** (`C2B00012`), so the money never lands in the wrong place\n\nEvery check is logged in `validations`.",
+        "width": 460,
+        "height": 240,
+        "color": 5
+      },
+      "id": "512a4caa-77b1-43ef-a500-1283ba643f6d",
+      "name": "Note de5d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -40
+      ]
+    }
+  ],
+  "connections": {
+    "Daraja calls validation": {
+      "main": [
+        [
+          {
+            "node": "Check account number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check account number": {
+      "main": [
+        [
+          {
+            "node": "Open invoice?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open invoice?": {
+      "main": [
+        [
+          {
+            "node": "Accept payment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi"
+  },
+  "pinData": {},
+  "tags": []
+}
