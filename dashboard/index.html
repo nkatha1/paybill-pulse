@@ -245,7 +245,7 @@ footer{margin:3rem auto 2rem;padding-top:1.25rem;border-top:1px solid var(--rule
         if (k === 2 || !open.length) return send("INV 99" + (10 + k), 800, "Paul Odhiambo");
         var inv = open[Math.floor(Math.random() * open.length)];
         var left = Number(inv.amount) - Number(inv.paid);
-        var amt = [left, Math.round(left / 2), left + 500][Math.floor(Math.random() * 3)];
+        var amt = [left, left, Math.round(left / 2), Math.round(left / 2), left + 500][Math.floor(Math.random() * 5)];
         var ref = [inv.invoice_no, inv.invoice_no.replace("-", ""), inv.invoice_no.toLowerCase().replace("-", " ")][k % 3];
         return send(ref, Math.max(100, amt), inv.customer);
       }).then(function () { return new Promise(function (r) { setTimeout(r, 700); }); });
